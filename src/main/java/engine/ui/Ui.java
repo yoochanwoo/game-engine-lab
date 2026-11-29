@@ -27,6 +27,7 @@ import static org.lwjgl.opengl.GL15C.glBindBuffer;
 import static org.lwjgl.opengl.GL11C.GL_FLOAT;
 
 import engine.render.Shader;
+import engine.render.Texture;
 import engine.ui.Font.Glyph;
 import java.nio.FloatBuffer;
 import org.lwjgl.system.MemoryUtil;
@@ -78,7 +79,13 @@ public final class Ui {
     public void panel(float x, float y, float w, float h, float r, float g, float b, float a) {
         vertices.clear();
         quad(x, y, w, h, 0, 0, 1, 1);
-        draw(null, r, g, b, a, false);
+        draw(null, r, g, b, a, 0);
+    }
+
+    public void image(Texture texture, float x, float y, float w, float h) {
+        vertices.clear();
+        quad(x, y, w, h, 0f, 1f, 1f, 0f);
+        drawImage(texture);
     }
 
     public void text(Font font, String text, float x, float y, float r, float g, float b) {
@@ -99,7 +106,21 @@ public final class Ui {
         if (vertices.position() == 0) {
             return;
         }
-        draw(font, r, g, b, 1f, true);
+        draw(font, r, g, b, 1f, 1);
+    }
+
+    private void drawImage(Texture texture) {
+        vertices.flip();
+        shader.setVec4("uColor", 1f, 1f, 1f, 1f);
+        shader.setInt("uTextured", 2);
+        shader.setInt("uTexture", 0);
+        glActiveTexture(GL_TEXTURE0);
+        texture.bind();
+        glBindBuffer(GL_ARRAY_BUFFER, vbo);
+        glBufferSubData(GL_ARRAY_BUFFER, 0, vertices);
+        glBindVertexArray(vao);
+        glDrawArrays(GL_TRIANGLES, 0, vertices.limit() / 4);
+        glBindVertexArray(0);
     }
 
     public boolean hit(float x, float y, float w, float h, float mx, float my) {
@@ -124,12 +145,12 @@ public final class Ui {
         vertices.put(x).put(y).put(u).put(v);
     }
 
-    private void draw(Font font, float r, float g, float b, float a, boolean textured) {
+    private void draw(Font font, float r, float g, float b, float a, int mode) {
         vertices.flip();
         shader.setVec4("uColor", r, g, b, a);
-        shader.setInt("uTextured", textured ? 1 : 0);
+        shader.setInt("uTextured", mode);
         glActiveTexture(GL_TEXTURE0);
-        if (textured) {
+        if (mode == 1) {
             glBindTexture(GL_TEXTURE_2D, font.texture());
             shader.setInt("uTexture", 0);
         }

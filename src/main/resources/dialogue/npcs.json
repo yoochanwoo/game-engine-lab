@@ -7,8 +7,8 @@
     "nodes": {
       "hello": {
         "lines": [
-          "안녕. 이 마당은 내가 돌보고 있어.",
-          "벤치에 앉으면 바람이 좋아."
+          {"text": "안녕. 이 마당은 내가 돌보고 있어.", "emotion": "happy"},
+          {"text": "벤치에 앉으면 바람이 좋아.", "emotion": "normal"}
         ],
         "choices": [
           {"text": "이름이 뭐야?", "next": "name"},
@@ -16,7 +16,7 @@
         ]
       },
       "name": {
-        "lines": ["미라야. 다음에 보면 기억해 둘게."],
+        "lines": [{"text": "미라야. 다음에 보면 기억해 둘게.", "emotion": "surprised", "shake": true, "flash": true}],
         "next": "bye"
       },
       "bye": {
@@ -41,7 +41,7 @@
         ]
       },
       "yes": {
-        "lines": ["응. 모서리만 조심해."]
+        "lines": [{"text": "응. 모서리만 조심해.", "emotion": "surprised"}]
       },
       "look": {
         "lines": ["천천히 봐도 돼."]
@@ -65,7 +65,7 @@
         ]
       },
       "who": {
-        "lines": ["하늘이야. 이 나무 옆이 내 자리야."]
+        "lines": [{"text": "하늘이야. 이 나무 옆이 내 자리야.", "emotion": "angry", "shake": true}]
       },
       "shade": {
         "lines": ["그치. 앉을 자리는 미라가 쓸고 있어."]

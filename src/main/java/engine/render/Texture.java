@@ -16,14 +16,21 @@ import static org.lwjgl.opengl.GL33C.glDeleteTextures;
 import static org.lwjgl.opengl.GL33C.glGenTextures;
 import static org.lwjgl.opengl.GL33C.glPixelStorei;
 import static org.lwjgl.opengl.GL33C.glTexImage2D;
+import static org.lwjgl.opengl.GL12C.GL_CLAMP_TO_EDGE;
+import static org.lwjgl.opengl.GL33C.GL_LINEAR;
 import static org.lwjgl.opengl.GL33C.glTexParameteri;
+import static org.lwjgl.stb.STBImage.stbi_image_free;
+import static org.lwjgl.stb.STBImage.stbi_load_from_memory;
+import static org.lwjgl.stb.STBImage.stbi_set_flip_vertically_on_load;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import javax.imageio.ImageIO;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
 /**
@@ -61,6 +68,30 @@ public final class Texture {
             throw new IOException("지원하지 않는 이미지입니다. PNG나 JPEG여야 합니다.");
         }
         return fromImage(image);
+    }
+
+    /** PNG/JPEG. STB로 읽고, 사진·초상화는 가장자리를 클램프합니다. */
+    public static Texture loadResource(String classpath) {
+        byte[] encoded = readBytes(classpath);
+        ByteBuffer source = MemoryUtil.memAlloc(encoded.length);
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            source.put(encoded).flip();
+            IntBuffer width = stack.mallocInt(1);
+            IntBuffer height = stack.mallocInt(1);
+            IntBuffer channels = stack.mallocInt(1);
+            stbi_set_flip_vertically_on_load(true);
+            ByteBuffer pixels = stbi_load_from_memory(source, width, height, channels, 4);
+            if (pixels == null) {
+                throw new IllegalStateException("이미지를 열지 못했습니다: " + classpath);
+            }
+            try {
+                return upload(pixels, width.get(0), height.get(0), true);
+            } finally {
+                stbi_image_free(pixels);
+            }
+        } finally {
+            MemoryUtil.memFree(source);
+        }
     }
 
     public void bind() {
@@ -106,6 +137,32 @@ public final class Texture {
             return new Texture(id);
         } finally {
             MemoryUtil.memFree(pixels);
+        }
+    }
+
+    private static Texture upload(ByteBuffer rgba, int width, int height, boolean smooth) {
+        int id = glGenTextures();
+        glBindTexture(GL_TEXTURE_2D, id);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+        int filter = smooth ? GL_LINEAR : GL_NEAREST;
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        return new Texture(id);
+    }
+
+    private static byte[] readBytes(String classpath) {
+        String path = classpath.startsWith("/") ? classpath : "/" + classpath;
+        try (InputStream in = Texture.class.getResourceAsStream(path)) {
+            if (in == null) {
+                throw new IllegalStateException("이미지가 없습니다: " + path);
+            }
+            return in.readAllBytes();
+        } catch (IOException exception) {
+            throw new IllegalStateException("이미지를 읽지 못했습니다: " + path, exception);
         }
     }
 }
