@@ -19,7 +19,7 @@ public final class Main {
     public static void main(String[] args) {
         Launch launch = parse(args);
         Window window = new Window("Game Engine Lab", 1280, 720);
-        Engine engine = new Engine(window, new DemoGame(launch.rehearse), launch.screenshot);
+        Engine engine = new Engine(window, new DemoGame(launch.rehearse, launch.talk), launch.screenshot);
         engine.start();
     }
 
@@ -34,6 +34,8 @@ public final class Main {
                 launch.screenshot = Path.of(args[++i]);
             } else if ("--rehearse".equals(args[i])) {
                 launch.rehearse = true;
+            } else if ("--talk".equals(args[i])) {
+                launch.talk = true;
             } else {
                 System.err.println("알 수 없는 인자: " + args[i]);
                 usage();
@@ -50,5 +52,6 @@ public final class Main {
     private static final class Launch {
         private Path screenshot;
         private boolean rehearse;
+        private boolean talk;
     }
 }

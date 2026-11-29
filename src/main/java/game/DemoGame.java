@@ -5,9 +5,11 @@ import engine.core.Window;
 import engine.input.Input;
 import engine.input.Key;
 import engine.physics.CollisionWorld;
+import engine.render.Billboards;
 import engine.render.Camera;
 import engine.render.Model;
 import engine.render.Models;
+import engine.render.Texture;
 import engine.render.Primitives;
 import engine.render.Renderer;
 import engine.scene.FirstPersonController;
@@ -16,7 +18,9 @@ import engine.ui.Font;
 import engine.ui.Ui;
 import game.Dialogue.Npc;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import org.lwjgl.opengl.GL11C;
 import java.util.Locale;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -38,6 +42,7 @@ public final class DemoGame implements Game {
     private static final float START_PITCH_DEGREES = -12f;
 
     private final boolean rehearseForScreenshot;
+    private final boolean openTalkForScreenshot;
 
     private Window window;
     private Input input;
@@ -48,6 +53,7 @@ public final class DemoGame implements Game {
     private Font font;
     private Ui ui;
     private Dialogue dialogue;
+    private Billboards billboards;
     private final List<GameObject> objects = new ArrayList<>();
     private final List<Npc> npcs = new ArrayList<>();
     private final Matrix4f model = new Matrix4f();
@@ -62,7 +68,12 @@ public final class DemoGame implements Game {
      *     1인칭 이동을 확인할 때 씁니다.
      */
     public DemoGame(boolean rehearseForScreenshot) {
+        this(rehearseForScreenshot, false);
+    }
+
+    public DemoGame(boolean rehearseForScreenshot, boolean openTalkForScreenshot) {
         this.rehearseForScreenshot = rehearseForScreenshot;
+        this.openTalkForScreenshot = openTalkForScreenshot;
     }
 
     @Override
@@ -122,8 +133,11 @@ public final class DemoGame implements Game {
 
         player.setCollision(CollisionWorld.fromObjects(objects));
         player.place(START_X, START_Z, START_YAW_DEGREES, START_PITCH_DEGREES);
+        billboards = new Billboards();
         if (rehearseForScreenshot) {
             rehearsePlayer(input);
+        }
+        if (openTalkForScreenshot) {
             dialogue.debugOpen(npcs.get(0));
         }
     }
@@ -137,10 +151,15 @@ public final class DemoGame implements Game {
 
     private Npc placeNpc(String id, Model character, float x, float z) {
         GameObject object = new GameObject(character);
-        object.transform().position().set(x, -character.minY() * 2.2f, z);
+        object.transform().position().set(x, 0f, z);
         object.transform().scale().set(2.2f, 2.2f, 2.2f);
+        object.setVisible(false);
+        object.setCylinderCollider(0.35f, 1.75f);
         objects.add(object);
-        return new Npc(id, dialogue.script(id), object);
+        Npc npc = new Npc(id, dialogue.script(id), object);
+        npc.billboard = Texture.loadResource("/npcs/" + id + "/billboard.png");
+        npc.portraits = new PortraitSet(id);
+        return npc;
     }
 
     @Override
@@ -163,11 +182,39 @@ public final class DemoGame implements Game {
 
     @Override
     public void render() {
+        int width = window.framebufferWidth();
+        int height = window.framebufferHeight();
+        int shakeX = Math.round(dialogue.shakePixelsX());
+        int shakeY = Math.round(dialogue.shakePixelsY());
+        GL11C.glViewport(shakeX, shakeY, width, height);
         renderer.begin(camera, window.aspectRatio());
         for (GameObject object : objects) {
+            if (!object.visible()) {
+                continue;
+            }
             object.transform().writeModel(model);
             renderer.draw(object.model(), model, object.color());
         }
+        List<Npc> drawOrder = new ArrayList<>(npcs);
+        drawOrder.sort(Comparator.comparingDouble((Npc npc) -> {
+            float dx = npc.object.transform().position().x - camera.x();
+            float dz = npc.object.transform().position().z - camera.z();
+            return -(dx * dx + dz * dz);
+        }));
+        for (Npc npc : drawOrder) {
+            if (npc.billboard == null) {
+                continue;
+            }
+            billboards.draw(
+                    npc.billboard,
+                    npc.object.transform().position().x,
+                    npc.object.transform().position().y,
+                    npc.object.transform().position().z,
+                    1.05f,
+                    1.9f,
+                    camera);
+        }
+        GL11C.glViewport(0, 0, width, height);
         float mouseX = scaleMouse(input.mouseX(), window.windowWidth(), window.framebufferWidth());
         float mouseY = scaleMouse(input.mouseY(), window.windowHeight(), window.framebufferHeight());
         ui.begin(window.framebufferWidth(), window.framebufferHeight());
@@ -177,6 +224,17 @@ public final class DemoGame implements Game {
 
     @Override
     public void destroy() {
+        for (Npc npc : npcs) {
+            if (npc.billboard != null) {
+                npc.billboard.destroy();
+            }
+            if (npc.portraits != null) {
+                npc.portraits.destroy();
+            }
+        }
+        if (billboards != null) {
+            billboards.destroy();
+        }
         if (font != null) {
             font.destroy();
         }

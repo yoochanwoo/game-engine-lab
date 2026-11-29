@@ -18,6 +18,10 @@ public final class GameObject {
     private Model model;
     private final Transform transform = new Transform();
     private final Vector3f color = new Vector3f(1f, 1f, 1f);
+    private boolean visible = true;
+    private boolean cylinder;
+    private float cylinderRadius;
+    private float cylinderHeight;
 
     public GameObject(Model model) {
         this.model = model;
@@ -37,5 +41,32 @@ public final class GameObject {
 
     public Vector3f color() {
         return color;
+    }
+
+    public boolean visible() {
+        return visible;
+    }
+
+    public void setVisible(boolean visible) {
+        this.visible = visible;
+    }
+
+    /** 모델 경계 대신 서 있는 원기둥(AABB)으로 막습니다. */
+    public void setCylinderCollider(float radius, float height) {
+        cylinder = true;
+        cylinderRadius = radius;
+        cylinderHeight = height;
+    }
+
+    public boolean cylinder() {
+        return cylinder;
+    }
+
+    public float cylinderRadius() {
+        return cylinderRadius;
+    }
+
+    public float cylinderHeight() {
+        return cylinderHeight;
     }
 }

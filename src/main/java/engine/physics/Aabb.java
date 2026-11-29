@@ -16,6 +16,20 @@ public final class Aabb {
     public float maxZ;
 
     public static Aabb fromObject(GameObject object) {
+        if (object.cylinder()) {
+            float x = object.transform().position().x;
+            float y = object.transform().position().y;
+            float z = object.transform().position().z;
+            float r = object.cylinderRadius();
+            Aabb box = new Aabb();
+            box.minX = x - r;
+            box.maxX = x + r;
+            box.minY = y;
+            box.maxY = y + object.cylinderHeight();
+            box.minZ = z - r;
+            box.maxZ = z + r;
+            return box;
+        }
         Model model = object.model();
         Matrix4f matrix = object.transform().writeModel(new Matrix4f());
         Aabb box = new Aabb();

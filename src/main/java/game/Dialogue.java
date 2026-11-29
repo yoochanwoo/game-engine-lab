@@ -1,9 +1,12 @@
 package game;
 
 import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonDeserializer;
 import com.google.gson.reflect.TypeToken;
 import engine.input.Input;
 import engine.input.Key;
+import engine.render.Texture;
 import engine.scene.FirstPersonController;
 import engine.scene.GameObject;
 import engine.ui.Font;
@@ -35,6 +38,9 @@ public final class Dialogue {
     private boolean recapture;
     private float pointerX;
     private float pointerY;
+    private float animTime;
+    private float shakeTime;
+    private float flashTime;
 
     public Dialogue(Ui ui, Font font) {
         this.ui = ui;
@@ -61,6 +67,9 @@ public final class Dialogue {
             float mouseY) {
         this.pointerX = mouseX;
         this.pointerY = mouseY;
+        animTime += dt;
+        shakeTime = Math.max(0f, shakeTime - dt);
+        flashTime = Math.max(0f, flashTime - dt);
         if (active != null) {
             shown += dt * CHARS_PER_SECOND;
             player.setControlsEnabled(false);
@@ -102,14 +111,24 @@ public final class Dialogue {
             }
             return;
         }
-        float x = 36f;
-        float y = viewH - 210f;
-        float w = viewW - 72f;
+        float shakeX = shakePixelsX();
+        float shakeY = shakePixelsY();
+        if (flashTime > 0f) {
+            ui.panel(0f, 0f, viewW, viewH, 1f, 1f, 1f, Math.min(0.85f, flashTime / 0.28f));
+        }
+        Texture portrait = active.portraits == null
+                ? null
+                : active.portraits.frame(currentLine().emotion, typing(), animTime);
+        if (portrait != null) {
+            ui.image(portrait, 24f + shakeX, viewH - 520f + shakeY, 300f, 390f);
+        }
+        float x = 250f + shakeX;
+        float y = viewH - 210f + shakeY;
+        float w = viewW - 290f;
         float h = 180f;
         ui.panel(x, y, w, h, 0.08f, 0.09f, 0.12f, 0.88f);
         ui.text(font, active.script.name, x + 28f, y + 18f, 1f, 0.82f, 0.45f);
-        String line = visibleLine();
-        ui.text(font, line, x + 28f, y + 62f, 0.95f, 0.95f, 0.93f);
+        ui.text(font, visibleLine(), x + 28f, y + 62f, 0.95f, 0.95f, 0.93f);
         if (choosing && current().choices != null) {
             float cy = y + 112f;
             int index = 0;
@@ -137,6 +156,7 @@ public final class Dialogue {
         shown = 0f;
         choosing = false;
         recapture = input != null && input.isCursorCaptured();
+        beginLine();
     }
 
     private void close(Input input, FirstPersonController player) {
@@ -155,14 +175,14 @@ public final class Dialogue {
 
     private void advance(Input input, FirstPersonController player) {
         Node node = current();
-        String line = node.lines.get(lineIndex);
+        String line = node.lines.get(lineIndex).text;
         if (shown < line.length()) {
             shown = line.length();
             return;
         }
         if (lineIndex + 1 < node.lines.size()) {
             lineIndex++;
-            shown = 0f;
+            beginLine();
             return;
         }
         if (node.choices != null && !node.choices.isEmpty()) {
@@ -172,7 +192,7 @@ public final class Dialogue {
         if (node.next != null) {
             nodeId = node.next;
             lineIndex = 0;
-            shown = 0f;
+            beginLine();
             return;
         }
         close(input, player);
@@ -185,8 +205,8 @@ public final class Dialogue {
         if (!input.wasMouseLeftPressed()) {
             return;
         }
-        float x = 64f;
-        float y = viewH - 210f + 112f;
+        float x = 278f + shakePixelsX();
+        float y = viewH - 210f + shakePixelsY() + 112f;
         int index = 0;
         for (Choice choice : current().choices) {
             String label = (index + 1) + ". " + choice.text;
@@ -205,7 +225,7 @@ public final class Dialogue {
         choosing = false;
         nodeId = choice.next;
         lineIndex = 0;
-        shown = 0f;
+        beginLine();
     }
 
     private boolean pressedAdvance(Input input) {
@@ -225,9 +245,37 @@ public final class Dialogue {
     }
 
     private String visibleLine() {
-        String line = current().lines.get(lineIndex);
-        int count = Math.min(line.length(), (int) shown);
+        String line = currentLine().text;
+        int count = Math.min(line.length(), Math.max(0, (int) shown));
         return line.substring(0, count);
+    }
+
+    private Line currentLine() {
+        return current().lines.get(lineIndex);
+    }
+
+    private boolean typing() {
+        Line line = currentLine();
+        return !choosing && shown < line.text.length();
+    }
+
+    private void beginLine() {
+        shown = 0f;
+        Line line = currentLine();
+        if (line.shake) {
+            shakeTime = 0.4f;
+        }
+        if (line.flash) {
+            flashTime = 0.28f;
+        }
+    }
+
+    public float shakePixelsX() {
+        return shakeTime <= 0f ? 0f : (float) Math.sin(shakeTime * 70.0) * 12f * shakeTime;
+    }
+
+    public float shakePixelsY() {
+        return shakeTime <= 0f ? 0f : (float) Math.cos(shakeTime * 63.0) * 8f * shakeTime;
     }
 
     private Node current() {
@@ -265,7 +313,28 @@ public final class Dialogue {
             if (in == null) {
                 throw new IllegalStateException("dialogue/npcs.json 이 없습니다.");
             }
-            return new Gson().fromJson(
+            Gson gson = new GsonBuilder()
+                    .registerTypeAdapter(Line.class, (JsonDeserializer<Line>) (element, type, context) -> {
+                        Line line = new Line();
+                        if (element.isJsonPrimitive()) {
+                            line.text = element.getAsString();
+                            return line;
+                        }
+                        var object = element.getAsJsonObject();
+                        line.text = object.get("text").getAsString();
+                        if (object.has("emotion")) {
+                            line.emotion = object.get("emotion").getAsString();
+                        }
+                        if (object.has("shake")) {
+                            line.shake = object.get("shake").getAsBoolean();
+                        }
+                        if (object.has("flash")) {
+                            line.flash = object.get("flash").getAsBoolean();
+                        }
+                        return line;
+                    })
+                    .create();
+            return gson.fromJson(
                     new InputStreamReader(in, StandardCharsets.UTF_8),
                     new TypeToken<Map<String, Script>>() {}.getType());
         } catch (Exception exception) {
@@ -282,9 +351,16 @@ public final class Dialogue {
     }
 
     public static final class Node {
-        public List<String> lines;
+        public List<Line> lines;
         public String next;
         public List<Choice> choices;
+    }
+
+    public static final class Line {
+        public String text = "";
+        public String emotion = "normal";
+        public boolean shake;
+        public boolean flash;
     }
 
     public static final class Choice {
@@ -296,6 +372,8 @@ public final class Dialogue {
         public final String id;
         public final Script script;
         public final GameObject object;
+        public Texture billboard;
+        public PortraitSet portraits;
 
         public Npc(String id, Script script, GameObject object) {
             this.id = id;
